@@ -1,0 +1,6 @@
+docs/html/*
+site/*
+imgui.ini
+map/*
+
+CATKIN_IGNORE

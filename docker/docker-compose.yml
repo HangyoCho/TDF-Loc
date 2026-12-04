@@ -1,0 +1,67 @@
+services:
+  tdfloc:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.noetic
+    image: tdfloc:noetic
+    container_name: tdfloc_noetic
+    network_mode: host
+    ipc: host
+    privileged: true
+    # NVIDIA GPU for hardware-accelerated rviz (needs nvidia-container-toolkit)
+    gpus: all
+    environment:
+      - ROS_MASTER_URI=http://localhost:11311
+      - DISPLAY=${DISPLAY}
+      - DISABLE_ROS1_EOL_WARNINGS=1
+      # NVIDIA GLX/EGL injection for in-container OpenGL (rviz)
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+    volumes:
+      # bag / map data — set TDFLOC_DATA_DIR on the host (defaults to ./data).
+      # Mounted read-only at /data inside the container; reference maps/bags as /data/...
+      - ${TDFLOC_DATA_DIR:-./data}:/data:ro
+      # YAML configs (config:=<name>.yaml; live edit without rebuild)
+      - ../tdfloc/config:/catkin_ws/src/tdfloc/config
+      # launch files (live edit without rebuild)
+      - ../tdfloc_ros/launch:/catkin_ws/src/tdfloc_ros/launch
+      # rviz config (live edit without rebuild)
+      - ../tdfloc_ros/rviz:/catkin_ws/src/tdfloc_ros/rviz
+      # X11
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    command: bash
+    stdin_open: true
+    tty: true
+
+  # GPU (CUDA) variant. Same pipeline as `tdfloc` but scan-to-scan / scan-to-map VGICP and the
+  # TDF lookups run on the GPU (tdfloc_gpu.launch). Same YAML configs as the CPU variant.
+  tdfloc-cuda:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.noetic.cuda
+    image: tdfloc:noetic-cuda
+    container_name: tdfloc_noetic_cuda
+    network_mode: host
+    ipc: host
+    privileged: true
+    gpus: all
+    environment:
+      - ROS_MASTER_URI=http://localhost:11311
+      - DISPLAY=${DISPLAY}
+      - DISABLE_ROS1_EOL_WARNINGS=1
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+    volumes:
+      # bag / map data — set TDFLOC_DATA_DIR on the host (defaults to ./data).
+      # Mounted read-only at /data inside the container; reference maps/bags as /data/...
+      - ${TDFLOC_DATA_DIR:-./data}:/data:ro
+      # YAML configs (config:=<name>.yaml; live edit without rebuild)
+      - ../tdfloc/config:/catkin_ws/src/tdfloc/config
+      # launch / rviz (live edit without rebuild)
+      - ../tdfloc_ros/launch:/catkin_ws/src/tdfloc_ros/launch
+      - ../tdfloc_ros/rviz:/catkin_ws/src/tdfloc_ros/rviz
+      # X11
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    command: bash
+    stdin_open: true
+    tty: true

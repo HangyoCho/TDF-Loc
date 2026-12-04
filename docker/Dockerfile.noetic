@@ -1,0 +1,60 @@
+# TDF-Loc — ROS 1 Noetic, CPU only (BUILD_WITH_CUDA=OFF).
+FROM ros:noetic-ros-base-focal
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# ── apt deps ─────────────────────────────────────────────────────────────────
+RUN apt-get update && apt-get install -y --no-install-recommends --fix-missing \
+      build-essential git wget ca-certificates gpg \
+      ros-noetic-pcl-ros ros-noetic-pcl-conversions \
+      ros-noetic-tf2-ros ros-noetic-tf2-eigen \
+      ros-noetic-cv-bridge ros-noetic-image-transport ros-noetic-rviz \
+      libomp-dev libtbb-dev libboost-all-dev liblz4-dev libflann-dev \
+      libfmt-dev libspdlog-dev libopenmpi-dev libyaml-cpp-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── cmake 3.27 (gtsam_points requires >= 3.22) ─────────────────────────────
+RUN wget -qO- https://github.com/Kitware/CMake/releases/download/v3.27.9/cmake-3.27.9-linux-x86_64.tar.gz \
+    | tar xz -C /usr/local --strip-components=1
+
+# ── thirdparty superbuild (GTSAM, ROBIN, gtsam_points, KISS-Matcher) ─────────
+# COPY thirdparty FIRST so the (long) superbuild layer is cached and not invalidated by edits
+# to tdfloc/src or tdfloc_ros.
+COPY tdfloc/thirdparty /catkin_ws/src/tdfloc/thirdparty
+WORKDIR /catkin_ws/src/tdfloc/thirdparty
+RUN mkdir -p build && cd build \
+    && cmake .. -DCMAKE_BUILD_TYPE=Release -DNUM_JOBS=$(nproc) \
+    && make -j$(nproc)
+
+# ── copy package sources (catkin-only rebuild on edits) ──────────────────────
+COPY tdfloc/CMakeLists.txt tdfloc/package.xml /catkin_ws/src/tdfloc/
+COPY tdfloc/cmake    /catkin_ws/src/tdfloc/cmake
+COPY tdfloc/include  /catkin_ws/src/tdfloc/include
+COPY tdfloc/src      /catkin_ws/src/tdfloc/src
+COPY tdfloc/config   /catkin_ws/src/tdfloc/config
+COPY tdfloc_ros      /catkin_ws/src/tdfloc_ros
+
+# ── catkin_make (tdfloc + tdfloc_ros, CPU modules) ─────────────────────────────
+WORKDIR /catkin_ws
+ENV THIRDPARTY_INSTALL=/catkin_ws/src/tdfloc/thirdparty/install
+SHELL ["/bin/bash", "-c"]
+# Strip CATKIN_IGNORE markers (present so a host multi-copy workspace can skip these dirs).
+RUN rm -f /catkin_ws/src/tdfloc/CATKIN_IGNORE \
+          /catkin_ws/src/tdfloc_ros/CATKIN_IGNORE
+RUN source /opt/ros/noetic/setup.bash \
+    && export CMAKE_PREFIX_PATH="${THIRDPARTY_INSTALL}:${CMAKE_PREFIX_PATH}" \
+    && catkin_make -j$(nproc) \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_WITH_CUDA=OFF \
+      -DBUILD_WITH_VIEWER=OFF \
+      -DBUILD_WITH_CV_BRIDGE=OFF
+
+# ── entrypoint ───────────────────────────────────────────────────────────────
+RUN printf '#!/bin/bash\nset -e\nsource /opt/ros/noetic/setup.bash\nsource /catkin_ws/devel/setup.bash\nexec "$@"\n' > /ros_entrypoint.sh \
+    && chmod +x /ros_entrypoint.sh
+
+# Idle OpenMP worker threads sleep instead of busy-waiting (read by libgomp at process start).
+ENV OMP_WAIT_POLICY=PASSIVE
+
+ENTRYPOINT ["/ros_entrypoint.sh"]
+CMD ["bash"]

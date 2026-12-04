@@ -1,0 +1,382 @@
+# TDF-Loc configuration for kd_0520 (RoboSense Airy LiDAR + its built-in IMU).
+# All parameters live in this one file. For another sensor setup or map, copy it (e.g. to
+# my_robot.yaml) and select it at launch:
+#
+#   roslaunch tdfloc_ros tdfloc_cpu.launch config:=my_robot.yaml   # relative to tdfloc/config, or absolute
+#
+# The launch arg map_path:= overrides localization/map_path. The keys that usually change per
+# setup are the topics / frames (tdfloc_ros), the extrinsics (sensors) and the map (localization).
+# SE3 poses are TUM order [x, y, z, qx, qy, qz, qw].
+
+# ==============================================================================================
+# ROS interface: topics, frames, TF, extension modules
+# ==============================================================================================
+# --- Backend modules ---
+# If both local and global mapping are disabled, odometry estimation runs.
+# enable_local_mapping   : Enable local mapping module
+# enable_global_mapping  : Enable global mapping module
+#
+# --- Points config ---
+# keep_raw_points        : Keep raw points in the map (required for only extension modules)
+#
+# --- IMU config ---
+# imu_time_offset        : Time offset for IMU data (in seconds)
+# acc_scale              : Accelerometer scale factor (Set to 9.80665 for Livox sensors)
+#
+# --- TF config ---
+# TDF-Loc publishes TF subtrees "map -> odom -> base_frame" and "imu -> lidar".
+# imu_frame_id           : IMU frame ID
+# lidar_frame_id         : LiDAR frame ID
+# base_frame_id          : Base frame ID. If blank, IMU frame ID is used.
+# odom_frame_id          : Odometry frame ID
+# map_frame_id           : Map frame ID
+# publish_imu2lidar      : If false, do not publish "imu -> lidar" TF
+# tf_time_offset         : Time offset for TF data (in seconds)
+#
+# --- Extension modules ---
+# extension_modules      : List of extension modules to load
+#
+# --- Topics ---
+# imu_topic              : IMU topic
+# points_topic           : Points topic
+# image_topic            : Image topic (required for only extension modules)
+#
+# --- QoS options ---
+# imu_qos                : QoS options for IMU topic subscription.
+#   profile              : Builtin QoS profile name. Could be one of the following:
+#                          default, system_default, sensor_data, services_default, parameters, parameter_events
+#   depth                : Size of the message queue.
+#   durability           : Durability QoS policy setting. Could be one of the following:
+#                          system_default, transient_local, volatile
+#   reliability          : Reliabiilty QoS policy setting. Could be one of the following:
+#                          system_default, reliable, best_effort
+#   history              : History QoS policy setting. Could be one of the following:
+#                          system_default, keep_last, keep_all
+# points_qos             : QoS options for points topic subscription. See imu_qos for details.
+# image_qos              : QoS options for image topic subscription. See imu_qos for details.
+tdfloc_ros:
+  # Backend modules (local mapping enables deskewing)
+  enable_local_mapping: false
+  enable_global_mapping: false
+  # Points config (must be true for deskewing module)
+  keep_raw_points: true
+  # IMU config (calibrate by observing aligned_points during rotation)
+  imu_time_offset: 0.0
+  points_time_offset: 0.0
+  acc_scale: 9.80665              # this IMU reports acceleration in g
+  # Adaptive KF for IMU acc filtering (0 = disabled)
+  # tau: gravity decay time constant (s). Larger = hold acc longer through saturation.
+  # Q: process noise. R_base: baseline measurement noise. innov_scale: R scaling threshold (g).
+  acc_kf_tau: 0.0
+  acc_kf_Q: 0.0
+  acc_kf_R_base: 0.0
+  acc_kf_innov_scale: 0.0
+  # TF config
+  imu_frame_id: rslidar          # RSLidar points and built-in IMU share the "rslidar" frame
+  lidar_frame_id: rslidar
+  base_frame_id: base_link
+  odom_frame_id: odom
+  map_frame_id: map
+  publish_imu2lidar: true
+  tf_time_offset: 1e-9
+  # Extension modules
+  extension_modules:
+    # - libmemory_monitor.so
+    # - libstandard_viewer.so
+    - librviz_viewer.so
+    - libimu_prediction.so
+    - libraw_aligned_publisher.so
+    # - libimu_validator.so
+  # Raw aligned publisher FoV crop (LiDAR frame; defaults pass everything)
+  raw_aligned_hfov_min_deg: -110.0
+  raw_aligned_hfov_max_deg:  110.0
+  raw_aligned_vfov_min_deg:   0.0
+  raw_aligned_vfov_max_deg:  90.0
+  raw_aligned_dist_near_thresh: 0.2
+  raw_aligned_dist_far_thresh:  20.0
+  # Topics
+  imu_topic: /rslidar_imu_data
+  points_topic: /rslidar_points
+  image_topic: /image
+  # QoS options
+  imu_qos:
+    profile: sensor_data
+    depth: 2000
+  points_qos:
+    profile: sensor_data
+  image_qos:
+    profile: sensor_data
+
+# ==============================================================================================
+# Sensors: IMU noise, LiDAR-IMU / base-LiDAR extrinsics
+# ==============================================================================================
+# --- IMU config ---
+# imu_acc_noise               : Accelerometer noise
+# imu_gyro_noise              : Gyroscope noise
+# imu_int_noise               : Integration noise
+# imu_bias_noise              : Bias randomwalk noise
+#
+# --- LiDAR config ---
+# global_shutter_lidar        : If true, fill per-point timestamps with zero and disable points deskewing
+# T_lidar_imu                 : LiDAR-IMU transformation (See below for the format)
+# intensity_field             : Field name used for extracting point intensity from PointCloud2 message
+# ring_field                  : Field name used for extracting ring number (laser ID) from PointCloud2 message
+#
+# --- LiDAR per-point time settings ---
+# autoconf_perpoint_times     : If true, automatically configure per-point timestamps. If false, use the following settings.
+# autoconf_prefer_frame_time  : If true, frame timestamp will never be overridden by anything. Otherwise, absolute per-point timestamps will be used if available.
+# perpoint_relative_time      : If true, recognize per-point timestamps as relative to the frame timestamp. If false, recognize as absolute timestamps.
+# perpoint_time_scale         : Scale factor for per-point timestamps. If 1.0, timestamps are in seconds. If 1e-9, timestamps are in nanoseconds.
+#
+# --- Camera config (only used in extension modules) ---
+# global_shutter_camera       : If true, assume global shutter camera
+# image_size                  : Image size [width, height]
+# T_lidar_camera              : LiDAR-camera transformation
+# intrinsics                  : Camera intrinsics
+# distortion_model            : Distortion model
+# distortion_coeffs           : Lens distortion coefficients
+#
+# --- Transformation format ---
+# SE3 poses are written in the TUM format [x, y, z, qx, qy, qz, qw]
+# "T_lidar_imu" transforms points in the "imu" frame into the "lidar" frame
+# e.g., p_lidar = T_lidar_imu * p_imu, T_world_imu = T_world_lidar * T_lidar_imu
+sensors:
+  # IMU config
+  imu_acc_noise: 0.01
+  imu_gyro_noise: 0.01
+  imu_int_noise: 0.001
+  imu_bias_noise: 1e-4
+  # LiDAR config
+  global_shutter_lidar: false
+  # RSAIRY internal IMU extrinsic (decoded from this unit's DIFOP packet).
+  T_lidar_imu: [0.00425, 0.00418, -0.00446, -0.704304, 0.709894, 0.0013134, 0.00205433]
+  # base_link-LiDAR extrinsic: transforms points from LiDAR frame to base_link frame
+  # Format: [x, y, z, qx, qy, qz, qw] (TUM format)
+  # T_base_lidar: p_base = T_base_lidar * p_lidar
+  # T_base_imu is computed as T_base_lidar * T_lidar_imu (auto, works with any IMU)
+  # Roboracer base_link->LiDAR: 0.273 m forward, 0.1 m up, no rotation.
+  T_base_lidar: [0.273, 0.0, 0.1, 0.0, 0.0, 0.0, 1.0]
+  intensity_field: intensity
+  ring_field: ""
+  # LiDAR per-point time settings
+  autoconf_perpoint_times: false
+  autoconf_prefer_frame_time: true
+  perpoint_relative_time: false
+  perpoint_time_scale: 1.0
+  # Camera config (required for only extension modules)
+  global_shutter_camera: true
+  image_size: [752, 480]
+  T_lidar_camera: [-0.00320, -0.05292, 0.00108, 0.00837, 0.72559, -0.00328, 0.68807]
+  intrinsics: [815.498895336274, 817.4904316140473, 830.3149255906893, 639.4531613962971]
+  distortion_model: plumb_bob
+  distortion_coeffs: [-0.02295507941388206, 0.0681131726659881, -0.0005798510962983399, 0.00128686963241809, -0.03279627881588615]
+
+# ==============================================================================================
+# Point cloud preprocessing
+# ==============================================================================================
+# distance_(near|far)_thresh  : Points out of this range will be filtered out
+# use_random_grid_downsampling: If false, use the conventional voxelgrid downsampling
+#                             : Otherwise, use voxel-based random sampling (recommended)
+# downsample_resolution       : Voxel grid resolution for downsampling
+# random_downsample_target    : Target number of points for voxel-based random sampling (Enabled when > 0)
+# random_downsample_rate      : Sampling rate for voxel-based random sampling (Enabled when target <= 0)
+# enable_outlier_removal      : If true, enable statistical outlier removal
+# outlier_removal_k           : Number of neighbors for outlier removal
+# outlier_std_mul_factor      : Standard deviation multiplier for outlier removal
+# enable_cropbox_filter       : If true, filter points out points within box
+# crop_bbox_frame             : Bounding box reference frame
+# crop_bbox_min               : Bounding box min point
+# crop_bbox_max               : Bounding box max point
+# k_correspondences           : Number of neighbors for covariance estimation
+# num_threads                 : Number of threads for preprocessing
+preprocess:
+  distance_near_thresh: 0.2
+  distance_far_thresh: 30.0
+  use_random_grid_downsampling: false
+  downsample_resolution: 0.15
+  random_downsample_target: 0
+  random_downsample_rate: 1.0
+  enable_outlier_removal: false
+  outlier_removal_k: 10
+  outlier_std_mul_factor: 1.0
+  enable_cropbox_filter: false
+  crop_bbox_frame: lidar
+  crop_bbox_min: [-1.0, -1.0, -1.0]
+  crop_bbox_max: [1.0, 1.0, 1.0]
+  enable_fov_filter: true
+  hfov_min_deg: -135.0
+  hfov_max_deg:  135.0
+  vfov_min_deg:   0.0
+  vfov_max_deg:  65.0
+  k_correspondences: 5
+  num_threads: 6
+
+# ==============================================================================================
+# Smoother and scan-to-scan registration (CPU and GPU modules)
+# ==============================================================================================
+# LocalizationEstimation{CPU,GPU} = OdometryEstimation{CPU,GPU} + scan-to-map factors.
+# Per frame the fixed-lag smoother jointly optimizes: IMU preintegration + scan-to-scan
+# VGICP (consecutive frames) + scan-to-map (prior map; point-to-TDF and/or VGICP, see
+# localization/scan_to_map). The GPU module runs the VGICP and TDF queries on the GPU.
+#
+# ---- TUNING GUIDE (what to turn, and the trade-offs) -------------------------------------
+# base_odom (IMU pose) "flies away then snaps back" under load?  -> worker fell behind, the
+#   lidar anchor arrived stale. Reduce per-frame cost: relinearize_skip up,
+#   relinearize_thresh up, num_threads = core count.  (this is the LATENCY lever)
+# A small offset toward the map corrects too slowly / weakly?    -> the smoother is not
+#   relinearizing the scan-to-map factor often enough. Lower relinearize_thresh / skip.
+#   (this is the MAP-CORRECTION lever)
+#   => These two pull opposite ways. relinearize MORE = stronger/faster map correction but
+#      heavier per-frame = more anchor latency = more base_odom fly. Pick the balance; the
+#      KISS-Matcher relocalization (localization section) is the safety net for big offsets.
+# Running on a weak CPU (e.g. NUC)?  -> set num_threads to the core count (avoid
+#   oversubscription) and keep vgicp_voxelmap_levels=1, full_connection_window_size=1.
+# ------------------------------------------------------------------------------------------
+odometry_estimation:
+  so_name: liblocalization_estimation_cpu.so   # tdfloc_gpu.launch (gpu:=true) loads liblocalization_estimation_gpu.so
+
+  # --- Initialization ---
+  initialization_mode: LOOSE            # LOOSE: gravity-align from static IMU at startup
+  initialization_window_size: 1.0       # [s] IMU window used to initialize
+  init_pose_damping_scale: 1e10         # strong prior pinning the very first pose
+
+  # --- Smoother / optimization ---
+  smoother_lag: 3.0                      # [s] sliding-window length. bigger = more constraints
+                                         #     kept (smoother) but heavier.
+  use_isam2_dogleg: false                # false = Gauss-Newton
+  isam2_relinearize_skip: 10             # relinearize factors every N updates. LOWER = stronger
+                                         #   map correction, heavier (more fly). [orig 5]
+  isam2_relinearize_thresh: 0.1          # [m/rad] relinearize a variable once it moved this
+                                         #   much. LOWER = corrects small map offsets, heavier
+                                         #   (more fly); HIGHER = lighter but sluggish on small
+                                         #   offsets. [orig 0.01]  *** main latency<->map knob ***
+  max_iterations: 6                      # NOT used by the localization module (read only by the
+                                         #   plain odometry create_factors(), which it overrides)
+  fix_imu_bias: false
+
+  # --- Registration ---
+  registration_type: VGICP               # VGICP (voxel) or GICP (ivox). VGICP used here.
+  lru_thresh: 30                          # voxel cache LRU eviction threshold
+  # GICP params (only used if registration_type == "GICP")
+  ivox_resolution: 0.4
+  ivox_min_dist: 0.1
+  # VGICP params (used if registration_type == "VGICP")
+  vgicp_resolution: 0.25                  # [m] per-frame voxel size for scan-to-scan. smaller =
+                                          #   finer / more correspondences / heavier.
+  vgicp_voxelmap_levels: 1                # multi-resolution levels. 1 = lightest.
+  vgicp_voxelmap_scaling_factor: 2.0      # voxel size ratio between levels (if levels > 1)
+
+  # --- Scan-to-scan connectivity ---
+  full_connection_window_size: 1          # # of previous consecutive frames each frame is tied
+                                          #   to by a binary scan-to-scan VGICP factor. 1 =
+                                          #   adjacent only (light). >1 is heavier and may
+                                          #   reference frames already marginalized out.
+                                          #   Scan-to-scan keeps tracking through areas the
+                                          #   prior map does not cover: do not set it to 0.
+
+  # --- Keyframe params: CURRENTLY UNUSED (keyframes are disabled for prior-map localization,
+  #     the prior map is the global reference). Kept for reference only; changing them has no
+  #     effect unless keyframe management is re-enabled in update_frames(). ---
+  max_num_keyframes: 10
+  keyframe_update_strategy: OVERLAP
+  keyframe_min_overlap: 0.1
+  keyframe_max_overlap: 0.9
+  keyframe_delta_trans: 1.0
+  keyframe_delta_rot: 0.25
+  occupancy_grid_resolution: 0.5
+
+  # --- Misc ---
+  save_imu_rate_trajectory: true
+  num_threads: 8                          # VGICP parallelism (accuracy-neutral). Set to the
+                                          #   DEPLOY machine's core count: NUC 4-core -> 4,
+                                          #   8-core -> 8/10. More threads than cores = no gain
+                                          #   (oversubscription). More threads = lower per-frame
+                                          #   wall-time = less base_odom fly, up to core count.
+
+# ==============================================================================================
+# Prior map, scan-to-map factor and KISS-Matcher relocalization
+# ==============================================================================================
+localization:
+  # --- Prior map ---
+  map_path: /data/kd_0520/kd_0520.pcd     # prior map (PCD/PLY); the launch arg map_path:= overrides it
+  reloc_map_path: ""                      # relocalization map: KISS-Matcher + Nav Goal GICP ("" = reuse map_path)
+  map_voxel_resolution: 0.2               # [m] scan-to-map voxel size (see guide)
+  map_voxelmap_levels: 1                  # multi-resolution levels. 1 = lightest.
+  map_voxelmap_scaling_factor: 2.0        # voxel size ratio between levels (if levels > 1)
+  # Reloc-map voxelmaps for Nav Goal scan-to-map GICP (default = localization-map values)
+  reloc_map_voxel_resolution: 0.25        # [m] fine enough to capture ceiling pipes / small structure
+  reloc_map_voxelmap_levels: 3            # coarse->fine (0.25 / 0.5 / 1.0): big pull + fine snap
+  reloc_map_voxelmap_scaling_factor: 2.0
+
+  # --- Initial pose (optional; usually relocalize via KISS-Matcher or RViz "2D Pose Estimate") ---
+  init_by_params: false                   # true = start from init_T_world_imu below
+  # init_T_world_imu: "0.011,-0.033,0.078,0.109,-0.042,-0.006,0.993"
+  init_T_world_imu: "0.0,0.0,0.0,0.0,0.0,0.0,1.0"     # "tx,ty,tz,qx,qy,qz,qw" (NO spaces)
+
+  # --- Scan-to-map ---
+  enable_scan_to_map: true                # master switch. false = NO scan-to-map factor at all
+                                          #   (IMU + scan-to-scan odometry in the map frame)
+  scan_to_map: tdf                        # scan-to-map factor:
+                                          #   "tdf"       point-to-TDF (default; see tdf_* below)
+                                          #   "vgicp"     VGICP to the prior-map voxelmap (+GNC below)
+                                          #   "tdf+vgicp" both factors on every frame
+  scan_to_map_weight: 1.0                 # VGICP only: integer copies of the factor (prefer 1.0)
+
+  # --- Point-to-TDF scan-to-map (scan_to_map = "tdf" | "tdf+vgicp") ---
+  # Residual e = Phi(T*p) per scan point, Phi = truncated distance field of the prior map
+  # (dense grid, exact EDT, trilinear interpolation, analytic gradient).
+  tdf_resolution: 0.2                     # [m] TDF grid voxel size (smaller = sharper, more memory)
+  tdf_truncation: 1.0                     # [m] Phi is clamped here; points farther from the map
+                                          #   than this exert no pull (basin of convergence)
+  tdf_sigma: 0.1                          # [m] residual std (information = 1 / sigma^2)
+  tdf_robust_kernel: cauchy               # "none" | "huber" | "cauchy" | "dcs"
+  tdf_huber_delta: 1.345                  # Huber threshold [sigma units] (kernel = huber)
+  tdf_dcs_phi0: 1.0                       # DCS Phi0 [chi^2 units] (kernel = dcs)
+  tdf_num_threads: 4                      # OpenMP threads for the CPU factor (GPU module: unused)
+
+  # --- GNC robust VGICP scan-to-map (per-correspondence dynamic-object rejection) ---
+  # Per-point Geman-McClure weighting; the noise bound is adaptive (per-frame), so the
+  # knobs below are optional. Outlier points (objects not in the prior map) are down-weighted.
+  enable_gnc: true                        # enable per-correspondence GNC
+  gnc_noise_bound: 4.0                    # fixed c^2 fallback (used only if adaptive disabled)
+  gnc_mu_init: 100.0                      # initial GNC control parameter mu
+  gnc_mu_decay: 0.7                       # mu annealing factor toward 1
+
+  # --- KISS-Matcher global relocalization (initial alignment / recovery) ---
+  enable_kiss_matcher: true
+  kiss_matcher_voxel_size: 0.2            # [m] downsample for global matching
+  kiss_matcher_use_quatro: false          # Quatro robust rotation init (for degenerate cases)
+  kiss_matcher_min_inliers: 5             # min inlier correspondences to accept a relocalization
+  # Noise bounds = voxel_size * gain (clamped to 1.0m). Larger gains loosen ROBIN pruning and the
+  # final translation-inlier test -> more inliers in repetitive scenes. Constraint: robin >= solver.
+  kiss_matcher_robin_noise_bound_gain: 1.0       # ROBIN graph consistency tolerance gain
+  kiss_matcher_solver_noise_bound_gain: 0.75     # final GNC translation-inlier tolerance gain
+  kiss_matcher_num_accum_frames: 20              # recent frames accumulated into the source scan (capped by window size)
+  kiss_matcher_use_ratio_test: true              # FPFH ratio test; set false in feature-poor/repetitive scenes (halls)
+  kiss_matcher_scan_z_filter_enable: false       # z crop on source scan (current IMU frame)
+  kiss_matcher_scan_z_min: -1.0                  # [m]
+  kiss_matcher_scan_z_max: 5.0                   # [m]
+  kiss_matcher_map_z_filter_enable: false        # z crop on prior map (map frame)
+  kiss_matcher_map_z_min: -1.0                   # [m]
+  kiss_matcher_map_z_max: 5.0                    # [m]
+  kiss_matcher_map_crop_enable: false            # crop prior map around last manual 2D pose (local matching)
+  kiss_matcher_map_crop_radius: 15.0             # [m] local crop radius around the 2D pose
+
+# ==============================================================================================
+# IMU-rate pose prediction
+# ==============================================================================================
+imu_prediction:
+  # Steady wall-clock OUTPUT rate [Hz] for imu_odom/base_odom. Prediction is updated per-IMU
+  # (low latency, on the ROS thread); publishing happens on this fixed grid so the output
+  # never bursts/stutters regardless of bursty IMU delivery or a busy odometry worker.
+  publish_rate: 50.0
+
+# ==============================================================================================
+# Logging
+# ==============================================================================================
+logging:
+  log_dir: /tmp
+  save_logs: true
+  rotate_logs: true
+  max_file_size_kb: 8192
+  max_files: 10

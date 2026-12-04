@@ -1,0 +1,30 @@
+<launch>
+  <!-- TDF-Loc GPU (CUDA) localization. Same as tdfloc_cpu.launch with gpu=true, which loads the
+       CUDA localization module (liblocalization_estimation_gpu.so; needs a BUILD_WITH_CUDA build). -->
+  <!-- Idle OpenMP worker threads sleep instead of busy-waiting (libgomp reads this at process start). -->
+  <env name="OMP_WAIT_POLICY" value="PASSIVE"/>
+  <arg name="rviz_config" default="$(find tdfloc_ros)/rviz/tdfloc_cpu.rviz"/>
+
+  <!-- KISS-Matcher auto relocalize (data-driven: triggers after N frames) -->
+  <arg name="auto_relocalize" default="true"/>
+  <arg name="auto_relocalize_frames" default="20"/>
+
+  <!-- YAML config file (all parameters), relative to tdfloc/config or absolute. -->
+  <arg name="config" default="kd0520.yaml"/>
+
+  <!-- Prior map path (PCD or PLY). Overrides localization/map_path of the config; empty = no override. -->
+  <arg name="map_path" default=""/>
+
+  <node pkg="tdfloc_ros" type="tdfloc_rosnode" name="tdfloc_ros" output="screen">
+    <param name="config" value="$(arg config)"/>
+    <param name="gpu" value="true"/>
+    <param name="dump_on_unload" value="false"/>
+    <param name="dump_path" value=""/>
+    <param name="auto_relocalize" value="$(arg auto_relocalize)"/>
+    <param name="auto_relocalize_frames" value="$(arg auto_relocalize_frames)"/>
+    <param name="map_path" value="$(arg map_path)"/>
+  </node>
+  <arg name="rviz" default="true"/>
+  <node pkg="rviz" type="rviz" name="rviz" args="-d $(arg rviz_config)" output="screen"
+        if="$(arg rviz)"/>
+</launch>

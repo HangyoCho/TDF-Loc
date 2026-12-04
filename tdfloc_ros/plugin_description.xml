@@ -1,0 +1,7 @@
+<library path="lib/librelocalize_panel">
+  <class name="tdfloc/RelocalizePanel"
+         type="tdfloc::RelocalizePanel"
+         base_class_type="rviz::Panel">
+    <description>Relocalize trigger button + KISS-Matcher parameter sliders</description>
+  </class>
+</library>

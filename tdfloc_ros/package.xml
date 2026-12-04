@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>tdfloc_ros</name>
+  <version>1.1.0</version>
+  <description>TDF-Loc ROS 1 interface: tightly-coupled LiDAR-inertial localization on a 3D prior map anchored to a truncated distance field</description>
+  <maintainer email="k.koide@aist.go.jp">k.koide</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <depend>tdfloc</depend>
+  <depend>roscpp</depend>
+  <depend>rosbag</depend>
+  <depend>cv_bridge</depend>
+  <depend>image_transport</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>std_srvs</depend>
+  <depend>rviz</depend>
+  <depend>pluginlib</depend>
+  <depend>roslib</depend>
+  <depend>dynamic_reconfigure</depend>
+
+  <export>
+    <rviz plugin="${prefix}/plugin_description.xml"/>
+  </export>
+</package>

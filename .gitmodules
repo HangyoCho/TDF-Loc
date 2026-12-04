@@ -1,0 +1,17 @@
+[submodule "tdfloc/thirdparty/gtsam"]
+	path = tdfloc/thirdparty/gtsam
+	url = https://github.com/borglab/gtsam.git
+	branch = release/4.3a0
+
+[submodule "tdfloc/thirdparty/ROBIN"]
+	path = tdfloc/thirdparty/ROBIN
+	url = https://github.com/MIT-SPARK/ROBIN.git
+
+[submodule "tdfloc/thirdparty/gtsam_points"]
+	path = tdfloc/thirdparty/gtsam_points
+	url = https://github.com/HangyoCho/gtsam_points.git
+	branch = unicorn_racing
+
+[submodule "tdfloc/thirdparty/KISS-Matcher"]
+	path = tdfloc/thirdparty/KISS-Matcher
+	url = https://github.com/MIT-SPARK/KISS-Matcher.git
