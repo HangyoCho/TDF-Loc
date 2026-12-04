@@ -1,0 +1,62 @@
+# TDF-Loc — ROS 2 Jazzy, CPU only (BUILD_WITH_CUDA=OFF).
+FROM ros:jazzy-ros-base
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# ── apt deps (ROS2 jazzy + thirdparty build deps) ────────────────────────────
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential cmake git wget ca-certificates \
+      python3-colcon-common-extensions \
+      ros-jazzy-pcl-ros ros-jazzy-pcl-conversions \
+      ros-jazzy-tf2-ros ros-jazzy-tf2-eigen \
+      ros-jazzy-cv-bridge ros-jazzy-image-transport ros-jazzy-rviz2 \
+      libomp-dev libtbb-dev libboost-all-dev liblz4-dev libflann-dev \
+      libfmt-dev libspdlog-dev libopenmpi-dev libeigen3-dev libyaml-cpp-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── thirdparty superbuild (cached unless thirdparty/ changes) ────────────────
+# GTSAM, gtsam_points[GNC], ROBIN, KISS-Matcher -> tdfloc/thirdparty/install
+COPY tdfloc/thirdparty /ros2_ws/src/tdfloc/thirdparty
+WORKDIR /ros2_ws/src/tdfloc/thirdparty
+RUN mkdir -p build && cd build \
+    && cmake .. -DCMAKE_BUILD_TYPE=Release -DNUM_JOBS=$(nproc) \
+    && make -j$(nproc)
+
+# ── copy package sources (colcon-only rebuild on edits) ──────────────────────
+COPY tdfloc/CMakeLists.txt tdfloc/package.xml /ros2_ws/src/tdfloc/
+COPY tdfloc/cmake   /ros2_ws/src/tdfloc/cmake
+COPY tdfloc/include /ros2_ws/src/tdfloc/include
+COPY tdfloc/src     /ros2_ws/src/tdfloc/src
+COPY tdfloc/config  /ros2_ws/src/tdfloc/config
+COPY tdfloc_ros2    /ros2_ws/src/tdfloc_ros2
+
+# ── ROS2 package deps via rosdep (rviz_common, rosbag2, pluginlib, ...) ───────
+WORKDIR /ros2_ws
+SHELL ["/bin/bash", "-c"]
+RUN apt-get update \
+    && source /opt/ros/jazzy/setup.bash \
+    && rosdep update \
+    && rosdep install --from-paths src --ignore-src -y \
+       --skip-keys "tdfloc gtsam_points gtsam robin kiss_matcher iridescence" \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── colcon build (ament) ─────────────────────────────────────────────────────
+ENV THIRDPARTY_INSTALL=/ros2_ws/src/tdfloc/thirdparty/install
+RUN rm -f /ros2_ws/src/tdfloc/CATKIN_IGNORE /ros2_ws/src/tdfloc_ros2/CATKIN_IGNORE
+RUN source /opt/ros/jazzy/setup.bash \
+    && export CMAKE_PREFIX_PATH="${THIRDPARTY_INSTALL}:${CMAKE_PREFIX_PATH}" \
+    && colcon build --cmake-args \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_WITH_CUDA=OFF \
+      -DBUILD_WITH_VIEWER=OFF \
+      -DBUILD_WITH_CV_BRIDGE=OFF
+
+# ── entrypoint ───────────────────────────────────────────────────────────────
+RUN printf '#!/bin/bash\nset -e\nsource /opt/ros/jazzy/setup.bash\nsource /ros2_ws/install/setup.bash\nexport LD_LIBRARY_PATH="%s/lib:${LD_LIBRARY_PATH}"\nexec "$@"\n' "$THIRDPARTY_INSTALL" > /ros_entrypoint.sh \
+    && chmod +x /ros_entrypoint.sh
+
+# Idle OpenMP worker threads sleep instead of busy-waiting (read by libgomp at process start).
+ENV OMP_WAIT_POLICY=PASSIVE
+
+ENTRYPOINT ["/ros_entrypoint.sh"]
+CMD ["bash"]

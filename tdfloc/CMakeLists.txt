@@ -2,10 +2,13 @@ cmake_minimum_required(VERSION 3.16)
 project(tdfloc VERSION 1.1.0 LANGUAGES C CXX)
 
 # Align with package.xml build_type=catkin so devel/_setup_util.py is regenerated with the
-# proper /opt/ros/noetic chain. Without this, the plain-CMake configure bakes a broken
-# CMAKE_PREFIX_PATH that wipes the ROS PYTHONPATH on the next `source devel/setup.bash`.
-find_package(catkin REQUIRED)
-catkin_package()
+# proper /opt/ros/noetic chain (ROS1 only). Without this, the plain-CMake configure bakes a
+# broken CMAKE_PREFIX_PATH that wipes the ROS PYTHONPATH on the next `source devel/setup.bash`.
+# ROS2 (ament/colcon) doesn't have this issue, so the call is gated.
+if(DEFINED ENV{ROS_VERSION} AND $ENV{ROS_VERSION} EQUAL 1)
+  find_package(catkin REQUIRED)
+  catkin_package()
+endif()
 
 add_compile_options(-std=c++17)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_LIST_DIR}/cmake")
@@ -292,9 +295,12 @@ if(DEFINED ENV{ROS_VERSION})
   elseif($ENV{ROS_VERSION} EQUAL 2)
     set(CMAKE_INSTALL_INCLUDEDIR "include/tdfloc")
     set(CMAKE_INSTALL_LIBDIR "lib")
-    set(CMAKE_INSTALL_BINDIR "bin/glim")
-    set(CMAKE_INSTALL_DATADIR "share/glim")
-    set(CMAKE_CONFIG_INSTALL_DIR "share/glim")
+    set(CMAKE_INSTALL_BINDIR "bin/tdfloc")
+    set(CMAKE_INSTALL_DATADIR "share/tdfloc")
+    # ament installs the package config (tdflocConfig.cmake + CONFIG_EXTRAS glim-config.cmake)
+    # to share/tdfloc/cmake/; glim-config.cmake includes ${CMAKE_CURRENT_LIST_DIR}/glim-targets.cmake,
+    # so glim-targets.cmake must be exported to the same directory.
+    set(CMAKE_CONFIG_INSTALL_DIR "share/tdfloc/cmake")
   else()
     message(FATAL_ERROR "Unsupported ROS version")
   endif()
@@ -342,7 +348,7 @@ if(DEFINED ENV{ROS_VERSION})
   if($ENV{ROS_VERSION} EQUAL 2)
     # ROS2
     find_package(ament_cmake REQUIRED)
-    install(DIRECTORY config DESTINATION share/glim)
+    install(DIRECTORY config DESTINATION share/tdfloc)
     ament_export_include_directories(include ${EIGEN3_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
     ament_export_libraries(${glim_LIBRARIES} ${GTSAM_LIBRARIES} fmt spdlog::spdlog)
     ament_export_targets(glim-targets HAS_LIBRARY_TARGET)

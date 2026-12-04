@@ -1,0 +1,186 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+  - Class: tdfloc/RelocalizePanel
+    Name: Relocalize
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Value: true
+      Alpha: 0.5
+      Cell Size: 10
+      Color: 160; 160; 164
+      Line Style:
+        Line Width: 0.03
+        Value: Lines
+      Normal Cell Count: 0
+      Plane: XY
+      Plane Cell Count: 20
+      Reference Frame: <Fixed Frame>
+
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+      Value: false
+      Show Arrows: false
+      Show Axes: true
+      Show Names: true
+      Frame Timeout: 15
+      Frames:
+        All Enabled: true
+
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Prior Map
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /tdfloc_ros/prior_map
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Color Transformer: FlatColor
+      Color: 100; 100; 100
+      Channel Name: intensity
+      Autocompute Intensity Bounds: true
+      Selectable: false
+      Size (Pixels): 1
+      Size (m): 0.05
+      Style: Points
+      Use Fixed Frame: true
+      Use rainbow: true
+      Invert Rainbow: false
+      Alpha: 0.3
+      Decay Time: 0
+
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Aligned Points
+      Enabled: false
+      Value: false
+      Topic:
+        Value: /tdfloc_ros/aligned_points_corrected
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+      Color Transformer: Intensity
+      Channel Name: intensity
+      Autocompute Intensity Bounds: true
+      Color: 0; 255; 0
+      Selectable: false
+      Size (Pixels): 1
+      Size (m): 0.1
+      Style: Points
+      Use Fixed Frame: true
+      Use rainbow: true
+      Invert Rainbow: true
+      Alpha: 0.1
+      Decay Time: 2
+
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Current Points
+      Enabled: false
+      Value: false
+      Topic:
+        Value: /tdfloc_ros/aligned_points_corrected
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+      Color Transformer: Intensity
+      Channel Name: intensity
+      Autocompute Intensity Bounds: true
+      Color: 255; 255; 0
+      Selectable: false
+      Size (Pixels): 3
+      Size (m): 0.01
+      Style: Points
+      Use Fixed Frame: true
+      Use rainbow: true
+      Invert Rainbow: false
+      Alpha: 1.0
+      Decay Time: 0
+
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometry
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /tdfloc_ros/base_odom
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Keep: 111
+      Position Tolerance: 0.05
+      Angle Tolerance: 0.05
+      Shape:
+        Alpha: 1
+        Axes Length: 0.3
+        Axes Radius: 0.03
+        Color: 255; 85; 0
+        Head Length: 0.1
+        Head Radius: 0.05
+        Shaft Length: 0.3
+        Shaft Radius: 0.02
+        Value: Axes
+      Covariance:
+        Value: false
+
+    - Class: rviz_default_plugins/Pose
+      Name: Pose
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /tdfloc_ros/base_pose
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Shape:
+        Alpha: 1
+        Axes Length: 1.0
+        Axes Radius: 0.1
+        Color: 255; 25; 0
+        Head Length: 0.3
+        Head Radius: 0.1
+        Shaft Length: 1.0
+        Shaft Radius: 0.05
+        Value: Axes
+
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: map
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+    - Class: rviz_default_plugins/Measure
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/ThirdPersonFollower
+      Distance: 24.2971248626709
+      Focal Point:
+        X: 2.828742027282715
+        Y: 11.933409690856934
+        Z: -2.308769702911377
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05
+      Invert Z Axis: false
+      Name: Current View
+      Near Clip Distance: 0.01
+      Pitch: 1.0547959804534912
+      Target Frame: map
+      Value: ThirdPersonFollower (rviz_default_plugins)
+      Yaw: 2.820396900177002
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1080
+  Width: 1920
+  X: 0
+  Y: 0

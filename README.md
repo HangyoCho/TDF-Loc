@@ -77,90 +77,72 @@ Global relocalization is handled by **KISS-Matcher** (MIT-SPARK) for initial ali
 
 | Item | Version |
 |------|---------|
-| OS | Ubuntu 20.04 (Focal) |
-| ROS | Noetic |
+| OS | Ubuntu 24.04 (Noble) |
+| ROS | ROS 2 Jazzy |
 | CMake | ≥ 3.22 |
 
 > Build and run inside the provided Docker image — the host's GTSAM / TBB
 > are not pinned and the node will crash at GTSAM static init on a bare host.
 
-Two build flavors are provided:
+Two build flavors are provided (identical pipeline — 3-factor smoother, the same `scan_to_map`
+options, KISS-Matcher / 2D-Pose / Nav-Goal relocalization, per-correspondence adaptive GNC for
+VGICP scan-to-map; the GPU flavor runs the VGICP factors and the TDF lookups on the GPU):
 
 | Flavor | Localization | Image |
 |--------|--------------|-------|
-| **CPU** (default) | `liblocalization_estimation_cpu.so` | `tdfloc:noetic` |
-| **GPU (CUDA)** | `liblocalization_estimation_gpu.so` (GPU VGICP + GPU TDF lookup) | `tdfloc:noetic-cuda` |
+| **CPU** (default) | `liblocalization_estimation_cpu.so` | `tdfloc:jazzy` |
+| **GPU (CUDA)** | `liblocalization_estimation_gpu.so` (GPU VGICP + GPU TDF lookup) | `tdfloc:jazzy-cuda` |
 
-Both flavors run the **identical pipeline** — the 3-factor sliding-window smoother (scan-to-scan
-+ scan-to-map + IMU), the same `scan_to_map` options, KISS-Matcher global relocalization, RViz
-2D-Pose / Nav-Goal relocalization, and per-correspondence adaptive GNC for VGICP scan-to-map. The
-GPU flavor simply runs the VGICP factors (including the per-correspondence GNC weighting) and the
-TDF lookups on the GPU.
-
----
-
-## Prerequisites
-
-**CPU build** — only Docker + (for RViz) an X server:
-- [Docker](https://docs.docker.com/engine/install/) with the Compose plugin
-- An NVIDIA GPU + driver is used **only** to render RViz; the pipeline itself is CPU.
-
-**GPU (CUDA) build** — additionally:
-- NVIDIA GPU, **driver ≥ 560** (the image's gtsam_points is built for CUDA 12.6;
-  the driver must be new enough for your GPU — e.g. Blackwell / `sm_120` needs driver 570+).
-- [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-  so Docker can pass the GPU through (`--gpus all`). Verify with:
-  ```bash
-  docker run --rm --gpus all nvidia/cuda:12.6.0-base-ubuntu20.04 nvidia-smi
-  ```
-- No host CUDA toolkit is needed — `nvcc` lives in the build image. gtsam_points is compiled
-  for a **universal** arch set (real SASS `sm_70…sm_90` + a `compute_90` PTX tail), so the same
-  image runs on any modern GPU and JIT-forwards to newer ones (e.g. Blackwell `sm_120`).
+The GPU flavor needs an NVIDIA GPU + driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+(`--gpus all`). No host CUDA toolkit is required — `nvcc` lives in the build image, which uses
+CUDA 12.8 on Ubuntu 24.04 and compiles gtsam_points for a universal "all-major" arch set
+(native SASS up to Blackwell `sm_120` + a PTX tail for newer GPUs).
 
 ---
 
 ## Build & Run (Docker)
 
 Both services mount `$TDFLOC_DATA_DIR` (default `docker/data`) read-only at `/data` and
-`tdfloc/config` at `/catkin_ws/src/tdfloc/config`, so a config YAML added or edited on the host
-(see [Configuration](#configuration)) is used without a rebuild; point its `map_path` into `/data`.
+`tdfloc/config` at `/ros2_ws/install/tdfloc/share/tdfloc/config`, so a config YAML added or edited
+on the host (see [Configuration](#configuration)) is used without a rebuild; point its `map_path`
+into `/data`.
 
 ### CPU
 
 ```bash
-git clone --recursive https://github.com/HangyoCho/TDF-Loc.git tdf-loc && cd tdf-loc/docker
-docker compose build tdfloc                 # superbuild (GTSAM, gtsam_points, ROBIN, KISS-Matcher) + catkin
+git clone --recursive -b jazzy https://github.com/HangyoCho/TDF-Loc.git tdf-loc && cd tdf-loc/docker
+docker compose build tdfloc                 # superbuild (GTSAM, gtsam_points, ROBIN, KISS-Matcher) + colcon
 xhost +local:root
 
 # point TDFLOC_DATA_DIR at the host folder holding your maps/bags (mounted read-only at /data)
 export TDFLOC_DATA_DIR=/path/to/your/data
 docker compose run -d --name tdfloc_run --service-ports tdfloc \
-  roslaunch tdfloc_ros tdfloc_cpu.launch config:=<name>.yaml   # node + rviz
+  ros2 launch tdfloc_ros2 tdfloc_cpu.launch.py rviz:=true \
+    config:=<name>.yaml                     # node + rviz
 
-# play a bag into the running node
+# play a ROS 2 bag into the running node
 docker exec tdfloc_run bash -lc \
-  "source /opt/ros/noetic/setup.bash && source /catkin_ws/devel/setup.bash && \
-   rosbag play --clock /data/your.bag"
+  "source /opt/ros/jazzy/setup.bash && source /ros2_ws/install/setup.bash && \
+   ros2 bag play /data/your_ros2_bag"
 ```
 
 ### GPU (CUDA)
 
-Same pipeline and the same YAML config, with scan-to-scan / scan-to-map VGICP and the TDF lookups
-on the GPU (`tdfloc_gpu.launch`).
+Same pipeline and the same YAML config, with VGICP (incl. per-correspondence GNC) and the TDF
+lookups on the GPU (`tdfloc_gpu.launch.py`).
 
 ```bash
 cd tdf-loc/docker
-docker compose build tdfloc-cuda            # CUDA superbuild (gtsam_points + GPU VGICP) + catkin
+docker compose build tdfloc-cuda            # CUDA superbuild (gtsam_points + GPU VGICP) + colcon
 xhost +local:root
-
 export TDFLOC_DATA_DIR=/path/to/your/data
 docker compose run -d --name tdfloc_run --service-ports tdfloc-cuda \
-  roslaunch tdfloc_ros tdfloc_gpu.launch config:=<name>.yaml   # optionally map_path:=/data/map.pcd
+  ros2 launch tdfloc_ros2 tdfloc_gpu.launch.py rviz:=true \
+    config:=<name>.yaml                     # optionally map_path:=/data/map.pcd
 
-# play a bag into the running node
 docker exec tdfloc_run bash -lc \
-  "source /opt/ros/noetic/setup.bash && source /catkin_ws/devel/setup.bash && \
-   rosbag play --clock /data/your.bag"
+  "source /opt/ros/jazzy/setup.bash && source /ros2_ws/install/setup.bash && \
+   ros2 bag play /data/your_ros2_bag"
 ```
 
 ### Configuration
@@ -171,7 +153,7 @@ frames, extrinsics, preprocessing, smoother, prior map, scan-to-map, relocalizat
 select it at launch:
 
 ```bash
-roslaunch tdfloc_ros tdfloc_cpu.launch config:=my_robot.yaml   # relative to tdfloc/config, or absolute
+ros2 launch tdfloc_ros2 tdfloc_cpu.launch.py config:=my_robot.yaml   # relative to tdfloc/config, or absolute
 ```
 
 Set the prior map in the file (the launch arg `map_path:=` overrides it):
@@ -208,34 +190,34 @@ defaults: `gnc_noise_bound` (fixed fallback when adaptive is off), `gnc_mu_init`
 
 ## Build from source (without Docker)
 
-The Docker images just script the steps below. Build natively on **Ubuntu 20.04 + ROS Noetic**
-(see `docker/Dockerfile.noetic` / `Dockerfile.noetic.cuda` for the exact apt dependency list —
+The Docker images just script the steps below. Build natively on **Ubuntu 24.04 + ROS 2 Jazzy**
+(see `docker/Dockerfile.jazzy` / `Dockerfile.jazzy.cuda` for the exact apt dependency list —
 `pcl`, `tf2`, `eigen3`, `boost`, `tbb`, `omp`, `lz4`, `flann`, `fmt`, `spdlog`, `openmpi`, `yaml-cpp`; for
-GPU additionally a CUDA toolkit and Eigen 3.4 — Focal's 3.3.7 is not CUDA-device-safe).
+GPU additionally a CUDA toolkit ≥ 12.6).
 
 ```bash
-# 0. clone with submodules into a catkin workspace (thirdparty: GTSAM, gtsam_points, ROBIN, KISS-Matcher)
-git clone --recursive https://github.com/HangyoCho/TDF-Loc.git ~/catkin_ws/src/tdf-loc   # existing clone: git submodule update --init --recursive
+# 0. clone with submodules into a colcon workspace (thirdparty: GTSAM, gtsam_points, ROBIN, KISS-Matcher)
+git clone --recursive -b jazzy https://github.com/HangyoCho/TDF-Loc.git ~/ros2_ws/src/tdf-loc   # existing clone: git submodule update --init --recursive
 
 # 1. thirdparty superbuild -> tdfloc/thirdparty/install  (pins GTSAM/TBB; add CUDA for GPU)
-cd ~/catkin_ws/src/tdf-loc/tdfloc/thirdparty
+cd ~/ros2_ws/src/tdf-loc/tdfloc/thirdparty
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DNUM_JOBS=$(nproc)   # GPU: add -DSUPERBUILD_WITH_CUDA=ON
 cmake --build build -j$(nproc)
-cd ~/catkin_ws                                                  # back to the catkin workspace root
+cd ~/ros2_ws                                                    # back to the colcon workspace root
 
 # 2. build the packages against the superbuild
-source /opt/ros/noetic/setup.bash
+source /opt/ros/jazzy/setup.bash
 export CMAKE_PREFIX_PATH="$PWD/src/tdf-loc/tdfloc/thirdparty/install:$CMAKE_PREFIX_PATH"
-catkin_make -DCMAKE_BUILD_TYPE=Release \
+colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_WITH_CUDA=OFF        # GPU: -DBUILD_WITH_CUDA=ON
 
 # 3. run — put the pinned thirdparty libs first on the library path so the superbuild's GTSAM/TBB
 #    win over any system copy (otherwise the node double-frees at GTSAM static init).
 export LD_LIBRARY_PATH="$PWD/src/tdf-loc/tdfloc/thirdparty/install/lib:$LD_LIBRARY_PATH"
 export OMP_WAIT_POLICY=PASSIVE   # idle OpenMP threads sleep instead of spinning (the launch files and images set it too)
-source devel/setup.bash
-roslaunch tdfloc_ros tdfloc_cpu.launch config:=<name>.yaml   # optionally map_path:=/path/to/map.pcd
-#   GPU: tdfloc_gpu.launch (CUDA build)
+source install/setup.bash
+ros2 launch tdfloc_ros2 tdfloc_cpu.launch.py rviz:=true config:=<name>.yaml   # optionally map_path:=/path/to/map.pcd
+#   GPU: tdfloc_gpu.launch.py (CUDA build)
 ```
 
 > The key is steps 1 + 3: build and link against the **pinned** thirdparty superbuild rather

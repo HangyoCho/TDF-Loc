@@ -1,0 +1,81 @@
+# TDF-Loc — ROS 2 Jazzy + CUDA (GPU VGICP via gtsam_points CUDA, GPU TDF lookup).
+#
+# Base: CUDA 12.8 devel on Ubuntu 24.04 (Noble) — Jazzy's OS. Unlike Noetic/Focal (capped at
+# CUDA 12.6, sm_120 only via PTX JIT), Noble supports CUDA 12.8, so gtsam_points' "all-major"
+# multiarch emits NATIVE SASS for Blackwell sm_120 (plus a PTX tail for anything newer).
+# Ubuntu 24.04 ships Eigen 3.4 (CUDA-device-safe), so no manual Eigen install is needed.
+FROM nvidia/cuda:12.8.1-devel-ubuntu24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# ── ROS 2 Jazzy repo + apt deps ──────────────────────────────────────────────
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      software-properties-common curl gnupg2 lsb-release ca-certificates \
+    && add-apt-repository universe \
+    && curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+         -o /usr/share/keyrings/ros-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu noble main" \
+         > /etc/apt/sources.list.d/ros2.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+      build-essential cmake git wget \
+      python3-colcon-common-extensions python3-rosdep python3-vcstool \
+      ros-jazzy-ros-base \
+      ros-jazzy-pcl-ros ros-jazzy-pcl-conversions \
+      ros-jazzy-tf2-ros ros-jazzy-tf2-eigen \
+      ros-jazzy-cv-bridge ros-jazzy-image-transport ros-jazzy-rviz2 \
+      ros-jazzy-rviz-common ros-jazzy-rviz-default-plugins ros-jazzy-pluginlib \
+      libomp-dev libtbb-dev libboost-all-dev liblz4-dev libflann-dev \
+      libfmt-dev libspdlog-dev libopenmpi-dev libeigen3-dev libyaml-cpp-dev \
+    && rosdep init || true \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PATH=/usr/local/cuda/bin:${PATH}
+
+# ── thirdparty superbuild (gtsam_points with CUDA, universal "all-major" arch) ─
+# COPY thirdparty FIRST so the (long) CUDA superbuild layer is cached across package edits.
+# CUDA 12.8 all-major => native SASS up to sm_120 + a PTX tail for newer GPUs.
+COPY tdfloc/thirdparty /ros2_ws/src/tdfloc/thirdparty
+WORKDIR /ros2_ws/src/tdfloc/thirdparty
+RUN mkdir -p build && cd build \
+    && cmake .. -DCMAKE_BUILD_TYPE=Release -DNUM_JOBS=$(nproc) \
+       -DSUPERBUILD_WITH_CUDA=ON \
+    && make -j$(nproc)
+
+# ── copy package sources (colcon-only rebuild on edits) ──────────────────────
+COPY tdfloc/CMakeLists.txt tdfloc/package.xml /ros2_ws/src/tdfloc/
+COPY tdfloc/cmake   /ros2_ws/src/tdfloc/cmake
+COPY tdfloc/include /ros2_ws/src/tdfloc/include
+COPY tdfloc/src     /ros2_ws/src/tdfloc/src
+COPY tdfloc/config  /ros2_ws/src/tdfloc/config
+COPY tdfloc_ros2    /ros2_ws/src/tdfloc_ros2
+
+# ── ROS2 package deps via rosdep ─────────────────────────────────────────────
+WORKDIR /ros2_ws
+SHELL ["/bin/bash", "-c"]
+RUN apt-get update \
+    && source /opt/ros/jazzy/setup.bash \
+    && rosdep update \
+    && rosdep install --from-paths src --ignore-src -y \
+       --skip-keys "tdfloc gtsam_points gtsam robin kiss_matcher iridescence" \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── colcon build (ament, GPU modules) ────────────────────────────────────────
+ENV THIRDPARTY_INSTALL=/ros2_ws/src/tdfloc/thirdparty/install
+RUN rm -f /ros2_ws/src/tdfloc/CATKIN_IGNORE /ros2_ws/src/tdfloc_ros2/CATKIN_IGNORE
+RUN source /opt/ros/jazzy/setup.bash \
+    && export CMAKE_PREFIX_PATH="${THIRDPARTY_INSTALL}:${CMAKE_PREFIX_PATH}" \
+    && colcon build --cmake-args \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_WITH_CUDA=ON \
+      -DBUILD_WITH_VIEWER=OFF \
+      -DBUILD_WITH_CV_BRIDGE=OFF
+
+# ── entrypoint ───────────────────────────────────────────────────────────────
+RUN printf '#!/bin/bash\nset -e\nsource /opt/ros/jazzy/setup.bash\nsource /ros2_ws/install/setup.bash\nexport LD_LIBRARY_PATH="%s/lib:${LD_LIBRARY_PATH}"\nexec "$@"\n' "$THIRDPARTY_INSTALL" > /ros_entrypoint.sh \
+    && chmod +x /ros_entrypoint.sh
+
+# Idle OpenMP worker threads sleep instead of busy-waiting (read by libgomp at process start).
+ENV OMP_WAIT_POLICY=PASSIVE
+
+ENTRYPOINT ["/ros_entrypoint.sh"]
+CMD ["bash"]

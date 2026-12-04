@@ -2,7 +2,7 @@
 # All parameters live in this one file. For another sensor setup or map, copy it (e.g. to
 # my_robot.yaml) and select it at launch:
 #
-#   roslaunch tdfloc_ros tdfloc_cpu.launch config:=my_robot.yaml   # relative to tdfloc/config, or absolute
+#   ros2 launch tdfloc_ros2 tdfloc_cpu.launch.py config:=my_robot.yaml   # relative to tdfloc/config, or absolute
 #
 # The launch arg map_path:= overrides localization/map_path. The keys that usually change per
 # setup are the topics / frames (tdfloc_ros), the extrinsics (sensors) and the map (localization).
@@ -84,8 +84,8 @@ tdfloc_ros:
     # - libmemory_monitor.so
     # - libstandard_viewer.so
     - librviz_viewer.so
-    - libimu_prediction.so
     - libraw_aligned_publisher.so
+    # imu_prediction is built into the ROS 2 node (not an extension module)
     # - libimu_validator.so
   # Raw aligned publisher FoV crop (LiDAR frame; defaults pass everything)
   raw_aligned_hfov_min_deg: -110.0
@@ -233,7 +233,7 @@ preprocess:
 #   oversubscription) and keep vgicp_voxelmap_levels=1, full_connection_window_size=1.
 # ------------------------------------------------------------------------------------------
 odometry_estimation:
-  so_name: liblocalization_estimation_cpu.so   # tdfloc_gpu.launch (gpu:=true) loads liblocalization_estimation_gpu.so
+  so_name: liblocalization_estimation_cpu.so   # tdfloc_gpu.launch.py (gpu:=true) loads liblocalization_estimation_gpu.so
 
   # --- Initialization ---
   initialization_mode: LOOSE            # LOOSE: gravity-align from static IMU at startup

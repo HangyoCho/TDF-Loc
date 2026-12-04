@@ -1,0 +1,7 @@
+<library path="relocalize_panel">
+  <class name="tdfloc/RelocalizePanel"
+         type="tdfloc::RelocalizePanel"
+         base_class_type="rviz_common::Panel">
+    <description>KISS-Matcher global relocalization panel</description>
+  </class>
+</library>
